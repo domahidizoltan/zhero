@@ -63,7 +63,7 @@ These string formats are constructed in one place and parsed in another — keep
 ## 4. Reference tokens (the 4-stage system)
 
 Regexes are defined once in `controller/controller.go` (`RefPattern`, `ShortRefPattern`) and mirrored in
-`template/admin/page/page.js`. Lifecycle: `controller/CLAUDE.md`; formats:
+`template/admin/page/page.js`. Lifecycle: `controller/CLAUDE.md`; full details in [cross-page-references.md](cross-page-references.md); formats:
 
 | Token | Regex var | Shape |
 |-|-|-|

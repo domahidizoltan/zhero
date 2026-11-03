@@ -90,9 +90,9 @@ func SetPublicRoutes(router *gin.Engine, svc Services) {
 
 	router.POST("/preview/:class", previewCtrl.InFlightPage)
 	router.GET("/preview/:class/:identifier", previewCtrl.LoadPage)
-	router.GET("/:class", dynamicPageCtrl.List)
 
 	router.Use(CustomRouteMiddleware(svc, dynamicPageCtrl))
+	router.GET("/:class", dynamicPageCtrl.List)
 
 	router.NoRoute(func(c *gin.Context) {
 		dynamicPageCtrl.LoadPage(c, true)

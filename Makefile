@@ -25,6 +25,11 @@ lint:
 test:
 	go test ./...
 
+.PHONY: full-inttest
+full-inttest:
+	rm -f zhero.db
+	npx playwright test --reporter=list
+
 # Cross-compile for Raspberry Pi Zero W (armv6l)
 .PHONY: build-rpi-zero
 build-rpi-zero:

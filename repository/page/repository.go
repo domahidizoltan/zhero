@@ -44,13 +44,13 @@ const (
 	WHERE schema_name = ? ORDER BY identifier, secondary_identifier`
 
 	listEnabledRoutesByRef = `
-SELECT rt.page, rt.route, p.enabled FROM (
+SELECT COALESCE(rt.page, CONCAT(p.schema_name,'/',p.identifier)) AS page_key, rt.route, p.enabled FROM (
   SELECT route, page, ROW_NUMBER() OVER (
     PARTITION BY page ORDER BY version DESC
   ) AS rn FROM route WHERE page IN (?)
-) rt 
+) rt
 RIGHT JOIN page p ON rt.page = CONCAT(p.schema_name,'/',p.identifier)
-WHERE rt.rn=1`
+WHERE rt.rn=1 OR rt.rn IS NULL`
 )
 
 type Repository struct {
@@ -376,8 +376,12 @@ func (r *Repository) ListEnabledRoutesByRef(ctx context.Context, refs []string) 
 	for rows.Next() {
 		var pg domain.Page
 		var ref string
-		if err := rows.Scan(&ref, &pg.Route, &pg.IsEnabled); err != nil {
+		var route sql.NullString
+		if err := rows.Scan(&ref, &route, &pg.IsEnabled); err != nil {
 			return nil, err
+		}
+		if route.Valid {
+			pg.Route = route.String
 		}
 		results[ref] = pg
 	}

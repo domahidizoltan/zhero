@@ -12,6 +12,10 @@ build/
 zhero-android-app/app/libs/
 zhero-android-app/app/build/
 zhero-content/
+node_modules/
+playwright-report/
+test-results/
+zhero
 
 .serena/
 openspec/
@@ -21,3 +25,7 @@ agent-os/
 #temp
 .claude/skills
 .claude/settings.json
+
+.agents/skills
+.claude/commands/opsx
+.claude/work-status.md

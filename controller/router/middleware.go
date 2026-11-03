@@ -51,8 +51,11 @@ func CustomRouteMiddleware(svc Services, dynamicPageCtrl dynamicpage.Controller)
 				return
 			} else {
 				parts := strings.Split(requestPath[1:], "/")
-				schemaName, identifier := parts[0], parts[1]
-				setParams(c, map[string]string{"class": schemaName, "identifier": identifier})
+				if len(parts) >= 2 {
+					schemaName, identifier := parts[0], parts[1]
+					setParams(c, map[string]string{"class": schemaName, "identifier": identifier})
+				}
+				// If only class is provided (e.g. /BlogPosting), let Gin router handle it via /:class route
 			}
 
 			c.Next()
@@ -82,7 +85,12 @@ func CustomRouteMiddleware(svc Services, dynamicPageCtrl dynamicpage.Controller)
 
 		parts := strings.Split(latestRoute.Page, "/")
 		schemaName, identifier := parts[0], parts[1]
-		setParams(c, map[string]string{"class": schemaName, "identifier": identifier})
+		if schemaName != "" && identifier != "" {
+			setParams(c, map[string]string{"class": schemaName, "identifier": identifier})
+			dynamicPageCtrl.LoadPage(c, true)
+			c.Abort()
+		}
+
 		c.Next()
 	}
 }

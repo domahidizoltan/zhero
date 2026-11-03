@@ -9,7 +9,7 @@ database:
 app:
   pagination:
     jump: 3
-    defaultPageSize: 1
+    defaultPageSize: 20
 
 admin:
   server:

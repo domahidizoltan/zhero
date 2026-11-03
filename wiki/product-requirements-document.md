@@ -31,6 +31,7 @@ The application is a single self-contained executable, making it easy to deploy 
 ### 3.2. Content Management (Pages)
 - **Content Listing:** View all content entries for a specific schema, with searching and sorting capabilities.
 - **Content Creation & Editing:** A dynamically generated form based on the schema definition for creating and updating content entries.
+- **Cross-Page References:** Fields can reference other pages (via `#` trigger → modal picker). References store link text + alt text, resolve to clickable `<a href>` on public pages. Supports both `ReferenceSearch` fields (pre-selected type) and free-text fields (type selector first). Double-click to edit reference meta. Preview shows references (as text, not links).
 - **Data Persistence:** Content is stored in a local SQLite database.
 
 ## 4. Architecture & Design

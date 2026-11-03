@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -89,6 +90,18 @@ func LoadConfig(absolutePath string) (*Config, error) {
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
+	}
+
+	// Override ports from environment if set
+	if adminPort := os.Getenv("ZHERO_ADMIN_PORT"); adminPort != "" {
+		if p, err := strconv.Atoi(adminPort); err == nil && p > 0 {
+			cfg.Admin.Server.Port = p
+		}
+	}
+	if publicPort := os.Getenv("ZHERO_PUBLIC_PORT"); publicPort != "" {
+		if p, err := strconv.Atoi(publicPort); err == nil && p > 0 {
+			cfg.Public.Server.Port = p
+		}
 	}
 
 	cfg.Env.AbsolutePath = absolutePath

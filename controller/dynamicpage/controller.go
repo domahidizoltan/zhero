@@ -42,15 +42,19 @@ func (ctrl *Controller) List(c *gin.Context) {
 		PageOpts: pageOpts,
 	}
 
-	pages, paging, err := ctrl.pageSvc.List(c, clsName, opts, true)
-	if err != nil {
-		controller.InternalServerError(c, "failed to list pages", err)
-		return
-	}
-
 	meta, err := ctrl.schemaSvc.GetSchemaMetaByName(c, clsName)
 	if err != nil {
 		controller.InternalServerError(c, "failed to get schema data", err)
+		return
+	}
+
+	if meta == nil {
+		return
+	}
+
+	pages, paging, err := ctrl.pageSvc.List(c, clsName, opts, true)
+	if err != nil {
+		controller.InternalServerError(c, "failed to list pages", err)
 		return
 	}
 
@@ -63,10 +67,6 @@ func (ctrl *Controller) List(c *gin.Context) {
 			"listableProperties": p.ListableData,
 		}
 	}))
-
-	if meta == nil { // why is this called second time with nil?
-		return
-	}
 
 	content, err := ctrl.dynamicPageRdr.List(*meta, data, paging)
 	if err != nil {
@@ -179,7 +179,7 @@ func (ctrl *Controller) transformReferences(ctx context.Context, data map[string
 		if disableAllLinks || !found || !pg.IsEnabled {
 			dataRefs[k] = text
 		} else {
-			route := v
+			route := "/" + v
 			if pg.Route != "" {
 				route = pg.Route
 			}
