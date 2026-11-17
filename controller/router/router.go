@@ -19,6 +19,7 @@ import (
 	"github.com/domahidizoltan/zhero/domain/page"
 	"github.com/domahidizoltan/zhero/domain/route"
 	"github.com/domahidizoltan/zhero/domain/schema"
+	template_domain "github.com/domahidizoltan/zhero/domain/template"
 	"github.com/domahidizoltan/zhero/template"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
@@ -30,6 +31,7 @@ type Services struct {
 	DynamicPageRenderer pagerenderer.DynamicPageRenderer
 	Route               route.Service
 	UploadsCfg          config.UploadsConfig
+	Template            template_domain.Service
 }
 
 var mimeTypes = map[string]string{
@@ -85,7 +87,7 @@ func SetPublicRoutes(router *gin.Engine, svc Services) {
 		c.Redirect(http.StatusTemporaryRedirect, "/"+schemaNames[0])
 	})
 
-	dynamicPageCtrl := dynamicpage_ctrl.NewController(svc.DynamicPageRenderer, svc.Schema, svc.Page)
+	dynamicPageCtrl := dynamicpage_ctrl.NewController(svc.DynamicPageRenderer, svc.Schema, svc.Page, svc.Template)
 	previewCtrl := preview_ctrl.NewController(dynamicPageCtrl)
 
 	router.POST("/preview/:class", previewCtrl.InFlightPage)
@@ -139,6 +141,12 @@ func SetAdminRoutes(router *gin.Engine, svc Services) {
 		admin.POST("/page/save/:class", pageCtrl.Save)
 		admin.POST("/page/get-valid-slug", pageCtrl.GetValidSlug)
 		admin.GET("/page/reference:search", pageCtrl.SearchReference)
+
+		templateCtrl := template_ctrl.NewController(svc.Template, svc.Schema)
+		admin.GET("/template", templateCtrl.Edit)
+		admin.POST("/template", templateCtrl.Save)
+		admin.GET("/template/schema/:class", templateCtrl.Edit)
+		admin.POST("/template/schema/:class", templateCtrl.Save)
 
 		fileCtrl := file_ctrl.NewController(svc.UploadsCfg)
 		admin.POST("/file", fileCtrl.Upload)

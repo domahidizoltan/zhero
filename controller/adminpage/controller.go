@@ -75,7 +75,7 @@ func (pc *Controller) Main(c *gin.Context) {
 	}
 
 	output, err := template.AdminIndex(c, template.Content{
-		Title: "Welcome to Zhero",
+		Title: "Zhero",
 		Body:  raymond.SafeString(body),
 	})
 	if err != nil {
@@ -277,7 +277,7 @@ func (pc *Controller) edit(c *gin.Context, hasFormSubmitted bool) (string, bool)
 	}
 
 	output, err := template.AdminIndex(c, template.Content{
-		Title:    "Welcome to Zhero",
+		Title:    "Zhero",
 		Body:     raymond.SafeString(body),
 		ErrorMsg: errorMsg,
 		FlashMsg: successMsg,

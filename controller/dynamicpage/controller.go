@@ -1,3 +1,4 @@
+// Package dynamicpage contains the controllers for dynamic page rendering
 package dynamicpage
 
 import (
@@ -10,9 +11,10 @@ import (
 	"strings"
 
 	"github.com/domahidizoltan/zhero/controller"
-	"github.com/domahidizoltan/zhero/controller/template"
+	ctrl_template "github.com/domahidizoltan/zhero/controller/template"
 	"github.com/domahidizoltan/zhero/domain/page"
 	"github.com/domahidizoltan/zhero/domain/schema"
+	template_domain "github.com/domahidizoltan/zhero/domain/template"
 	"github.com/domahidizoltan/zhero/pkg/collection"
 	"github.com/domahidizoltan/zhero/pkg/paging"
 	"github.com/domahidizoltan/zhero/pkg/url"
@@ -24,13 +26,15 @@ type Controller struct {
 	dynamicPageRdr controller.UserFacingPageListRenderer
 	schemaSvc      schema.Service
 	pageSvc        page.Service
+	templateSvc    template_domain.Service
 }
 
-func NewController(pageRenderer controller.UserFacingPageListRenderer, schemaSvc schema.Service, pageSvc page.Service) Controller {
+func NewController(pageRenderer controller.UserFacingPageListRenderer, schemaSvc schema.Service, pageSvc page.Service, templateSvc template_domain.Service) Controller {
 	return Controller{
 		dynamicPageRdr: pageRenderer,
 		schemaSvc:      schemaSvc,
 		pageSvc:        pageSvc,
+		templateSvc:    templateSvc,
 	}
 }
 
@@ -76,7 +80,7 @@ func (ctrl *Controller) List(c *gin.Context) {
 
 	listMeta := map[string]any{} // TODO list page meta
 	listMeta["canonicalURL"] = url.Canonical(c.Request)
-	template.WithLayout(c, listMeta, content)
+	ctrl_template.WithLayout(c, listMeta, content)
 }
 
 func (ctrl *Controller) Page(c *gin.Context) {
@@ -97,7 +101,7 @@ func (ctrl *Controller) LoadPage(c *gin.Context, onlyEnabled bool) {
 	}
 
 	if page == nil {
-		template.PageNotFoundLayout(c)
+		ctrl_template.PageNotFoundLayout(c)
 		return
 	}
 
@@ -132,13 +136,29 @@ func (ctrl *Controller) Render(c *gin.Context, class string, pageMeta map[string
 		return
 	}
 
-	body, err := ctrl.dynamicPageRdr.Render(*schemaMeta, data)
+	// Resolve custom template
+	templateContent, mergedMeta, err := ctrl.templateSvc.ResolveTemplate(c.Request.Context(), class, "")
 	if err != nil {
-		controller.InternalServerError(c, "failed to generate page", err)
+		controller.InternalServerError(c, "failed to resolve template", err)
 		return
 	}
 
-	template.WithLayout(c, pageMeta, body)
+	if len(mergedMeta) > 0 {
+		maps.Copy(pageMeta, mergedMeta)
+	}
+
+	var body string
+	if templateContent != "" {
+		body = templateContent
+	} else {
+		body, err = ctrl.dynamicPageRdr.Render(*schemaMeta, data)
+		if err != nil {
+			controller.InternalServerError(c, "failed to generate page", err)
+			return
+		}
+	}
+
+	ctrl_template.WithLayout(c, pageMeta, body)
 }
 
 func (ctrl *Controller) transformReferences(ctx context.Context, data map[string]any, disableAllLinks bool) error {
@@ -168,7 +188,7 @@ func (ctrl *Controller) transformReferences(ctx context.Context, data map[string
 	for k, v := range dataRefs {
 		text := v
 		var metaObj map[string]string
-		if err := json.Unmarshal([]byte(fmt.Sprintf("{%s}", refs[v])), &metaObj); err != nil {
+		if err := json.Unmarshal(fmt.Appendf([]byte{}, "{%s}", refs[v]), &metaObj); err != nil {
 			return err
 		}
 		if lt, found := metaObj["linkText"]; found && lt != "" {

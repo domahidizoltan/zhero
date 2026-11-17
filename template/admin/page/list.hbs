@@ -5,7 +5,16 @@
 </style>
 <div class="bg-base-100 p-6 rounded-box shadow">
   <div class="flex justify-between items-center mb-4">
-    <h1 class="text-2xl font-bold">{{class}}</h1>
+    <div class="flex items-center gap-2">
+      <h1 class="text-2xl font-bold">{{class}}</h1>
+      <a
+        href="/admin/template/schema/{{class}}"
+        class="btn btn-ghost btn-sm"
+        title="Edit template"
+      >
+        <i class="fa-solid fa-pen-to-square"></i>
+      </a>
+    </div>
     <form hx-get="/admin/page/list/{{class}}" hx-target="#page-list-content">
       <div class="flex items-center gap-4">
         <div class="form-control">

@@ -1,0 +1,60 @@
+{{! Admin template edit form }}
+<div class="bg-base-100 p-6 rounded-box shadow">
+<form
+  id="template-form"
+  hx-post="{{#if isSchema}}/admin/template/schema/{{schemaName}}{{else}}/admin/template{{/if}}"
+  hx-target="body"
+  class="space-y-6"
+>
+
+<div class="mb-6 flex justify-between items-center">
+  <div>
+    <h1 class="text-3xl font-bold">Edit {{class}} template</h1>
+    <input type="hidden" name="identifier" value="{{identifier}}" />
+  </div>
+  <div class="form-control">
+    <label class="label cursor-pointer gap-2">
+      <span class="label-text">Enabled</span>
+      <input
+      type="checkbox"
+      name="is-enabled"
+      class="toggle toggle-success"
+      {{#if page.isEnabled}}checked{{/if}}
+      />
+    </label>
+  </div>
+</div>
+
+
+    {{>editMeta meta=page.meta titlePlaceholder=pate.secondaryIdentifierValue}}
+  
+    <textarea id="template-content" name="template_content"
+              class="textarea textarea-bordered w-full h-1/2 validator required">{{templateContent}}</textarea>
+  
+ <div class="flex justify-end space-x-2 mt-6">
+    <button
+      type="button"
+      class="btn btn-info"
+      onclick="submitPreview('{{class}}')"
+      >
+      <i class="fas fa-eye"></i>
+      Preview
+    </button>
+    <button
+      type="button"
+      class="btn btn-error"
+      onclick="window.location.href = '/admin/template/{{class}}'"
+      >
+      <i class="fas fa-circle-xmark"></i>
+      Cancel
+    </button>
+    <button type="submit" class="btn btn-success">
+      {{#if identifier}}
+        <i class="fas fa-floppy-disk"></i>Update
+      {{else}}
+        <i class="fas fa-circle-plus"></i>Create
+      {{/if}}
+    </button>
+  </div>
+</form>
+</div>

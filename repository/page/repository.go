@@ -148,12 +148,10 @@ func (r *Repository) Update(ctx context.Context, identifier string, page domain.
 		return err
 	}
 
-	if _, err := tx.ExecContext(ctx, updatePageSearch,
-		page.SearchVals[0], page.SearchVals[1], page.SearchVals[2], page.SearchVals[3], page.SearchVals[4], page.SchemaName, identifier); err != nil {
-		return err
-	}
+	_, err = tx.ExecContext(ctx, updatePageSearch,
+		page.SearchVals[0], page.SearchVals[1], page.SearchVals[2], page.SearchVals[3], page.SearchVals[4], page.SchemaName, identifier)
 
-	return nil
+	return err
 }
 
 func (r *Repository) GetPageBySchemaNameAndIdentifier(ctx context.Context, schemaName, identifier string, onlyEnabled bool) (*domain.Page, error) {

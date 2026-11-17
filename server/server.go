@@ -16,6 +16,7 @@ import (
 	"github.com/domahidizoltan/zhero/domain/route"
 	"github.com/domahidizoltan/zhero/domain/schema"
 	"github.com/domahidizoltan/zhero/domain/schemaorg"
+	"github.com/domahidizoltan/zhero/domain/template"
 	"github.com/domahidizoltan/zhero/pkg/database"
 	"github.com/domahidizoltan/zhero/pkg/handlebars"
 	"github.com/domahidizoltan/zhero/pkg/logging"
@@ -24,6 +25,7 @@ import (
 	page_repo "github.com/domahidizoltan/zhero/repository/page"
 	route_repo "github.com/domahidizoltan/zhero/repository/route"
 	meta_repo "github.com/domahidizoltan/zhero/repository/schema"
+	template_repo "github.com/domahidizoltan/zhero/repository/template"
 	"github.com/gin-gonic/gin"
 
 	"github.com/rs/zerolog/log"
@@ -141,11 +143,15 @@ func getRouterServices(db *sql.DB, cfg config.Config) router.Services {
 	routeSvc := route.NewService(routeRepo)
 	pageSvc := page.NewService(pageRepo, routeSvc)
 
+	templateRepo := template_repo.NewRepo(db)
+	templateSvc := template.NewService(templateRepo)
+
 	return router.Services{
 		Schema:              metaSvc,
 		Page:                pageSvc,
 		DynamicPageRenderer: pagerenderer.NewDynamicPageRenderer(),
 		Route:               routeSvc,
 		UploadsCfg:          cfg.Admin.Uploads,
+		Template:            templateSvc,
 	}
 }

@@ -17,6 +17,8 @@ var (
 
 	AdminIndex = mustParse(admin + "index.hbs")
 
+	AdminEditMetaPartial = mustParse(admin + "meta/edit.partial.hbs")
+
 	AdminPageMain            = mustParse(admin + "page/main.hbs")
 	AdminPageList            = mustParse(admin + "page/list.hbs")
 	AdminPageEdit            = mustParse(admin + "page/edit.hbs")
@@ -26,10 +28,13 @@ var (
 	AdminSchemaorgEdit                = mustParse(admin + "schemaorg/edit.hbs")
 	AdminSchemaorgEditPropertyPartial = mustParse(admin + "schemaorg/edit-property.partial.hbs")
 
+	AdminTemplateEdit = mustParse(admin + "template/edit.hbs")
+
 	AdminAssets = map[string][]byte{
 		"/index.js":               mustLoad(admin + "index.js"),
 		"/page/page.js":           mustLoad(admin + "page/page.js"),
 		"/schemaorg/schemaorg.js": mustLoad(admin + "schemaorg/schemaorg.js"),
+		"/template/template.js":   mustLoad(admin + "template/template.js"),
 	}
 
 	Index             = mustParse("index.hbs")
@@ -57,5 +62,11 @@ func mustLoad(filename string) []byte {
 
 func RegisterPartials() {
 	AdminSchemaorgEdit.RegisterPartialTemplate("editProperty", AdminSchemaorgEditPropertyPartial)
+	AdminPageEdit.RegisterPartialTemplate("editMeta", AdminEditMetaPartial)
+	AdminTemplateEdit.RegisterPartialTemplate("editMeta", AdminEditMetaPartial)
 	raymond.RegisterPartialTemplate("pagination", PaginationPartial)
+}
+
+func Load(filename string) ([]byte, error) {
+	return templates.ReadFile(filename)
 }
