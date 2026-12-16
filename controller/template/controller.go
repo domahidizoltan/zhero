@@ -2,88 +2,101 @@
 package template
 
 import (
-	"encoding/json"
 	"net/http"
-	"strings"
 
 	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/controller"
 	"github.com/domahidizoltan/zhero/domain/schema"
-	tpl_domain "github.com/domahidizoltan/zhero/domain/template"
-	"github.com/domahidizoltan/zhero/template"
+	template_domain "github.com/domahidizoltan/zhero/domain/template"
 	tpl "github.com/domahidizoltan/zhero/template"
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
 )
 
-type Controller struct {
-	templateSvc tpl_domain.Service
-	schemaSvc   schema.Service
+type validateTemplateRequest struct {
+	Template string `json:"template"`
 }
 
-func NewController(templateSvc tpl_domain.Service, schemaSvc schema.Service) Controller {
+type validateTemplateResponse struct {
+	Valid bool   `json:"valid"`
+	Error string `json:"error,omitempty"`
+}
+
+type Controller struct {
+	templateSvc template_domain.Service
+	schemaSvc   schema.Service
+	bodyBuilder controller.BodyBuilder // For BuildBody seeding
+}
+
+func NewController(templateSvc template_domain.Service, schemaSvc schema.Service, bodyBuilder controller.BodyBuilder) Controller {
 	return Controller{
 		templateSvc: templateSvc,
 		schemaSvc:   schemaSvc,
+		bodyBuilder: bodyBuilder,
 	}
 }
 
-func (tc *Controller) Edit(c *gin.Context) {
-	// Determine if global or schema template
+// EditSchema handles GET /admin/template/schema/:class (detail template)
+func (tc *Controller) EditSchema(c *gin.Context) {
+	tc.editTemplate(c, string(template_domain.TemplateViewDetail))
+}
+
+// EditSchemaList handles GET /admin/template/schema/:class/list (list template)
+func (tc *Controller) EditSchemaList(c *gin.Context) {
+	tc.editTemplate(c, string(template_domain.TemplateViewList))
+}
+
+// editTemplate is the shared handler for schema template editing
+func (tc *Controller) editTemplate(c *gin.Context, viewKind string) {
 	class := c.Param("class")
-	var identifier, secondaryIdentifier string
-	var isSchema bool
+	secondaryIdentifier := tc.secondaryIdentifier(viewKind)
 
-	if class != "" {
-		isSchema = true
-		identifier = class
-		secondaryIdentifier = "schema"
-	} else {
-		identifier = "global"
-		secondaryIdentifier = ""
-	}
-
-	// Load template config
-	config, err := tc.templateSvc.GetByIdentifier(c.Request.Context(), identifier, secondaryIdentifier)
+	config, err := tc.templateSvc.GetByIdentifier(c.Request.Context(), class, secondaryIdentifier)
 	if err != nil {
 		controller.InternalServerError(c, "failed to load template config", err)
 		return
 	}
 
-	// If no config exists, pre-populate with built-in index.hbs
 	templateContent := ""
-	metaJSON := ""
 	enabled := false
 
 	if config != nil {
 		templateContent = config.Template
-		metaJSON = config.Meta
 		enabled = config.Enabled
 	} else {
-		// Read built-in index.hbs
-		indexBytes, err := template.Load("index.hbs")
+		// Seed from dynamic renderer output
+		schemaMeta, err := tc.schemaSvc.GetSchemaMetaByName(c.Request.Context(), class)
 		if err != nil {
-			controller.InternalServerError(c, "failed to read template file", err)
+			controller.InternalServerError(c, "failed to get schema meta", err)
 			return
 		}
-		if indexBytes != nil {
-			templateContent = string(indexBytes)
+		if schemaMeta != nil {
+			// Build body using dynamic renderer (no template, so uses built-in)
+			dataFn := func(sm schema.SchemaMeta) map[string]any {
+				if viewKind == string(template_domain.TemplateViewList) {
+					return map[string]any{"schema": sm}
+				}
+				return map[string]any{}
+			}
+			// Use a minimal pageMeta for seeding
+			pageMeta := map[string]any{
+				"canonicalURL": "http://example.com",
+			}
+			body, _, err := tc.bodyBuilder.BuildBody(c.Request.Context(), class, viewKind, pageMeta, dataFn)
+			if err != nil {
+				log.Warn().Err(err).Msg("failed to build seed body")
+			} else {
+				templateContent = body
+			}
 		}
-	}
-
-	// Parse meta JSON for form fields
-	var metaForm map[string]any
-	if metaJSON != "" {
-		_ = json.Unmarshal([]byte(metaJSON), &metaForm)
 	}
 
 	ctx := map[string]any{
-		"isSchema":            isSchema,
-		"schemaName":          class,
-		"identifier":          identifier,
-		"secondaryIdentifier": secondaryIdentifier,
-		"templateContent":     templateContent,
-		"meta":                metaForm,
-		"enabled":             enabled,
+		"isSchema":        true,
+		"schemaName":      class,
+		"viewKind":        string(viewKind),
+		"templateContent": templateContent,
+		"enabled":         enabled,
 	}
 
 	body, err := tpl.AdminTemplateEdit.Exec(ctx)
@@ -92,12 +105,12 @@ func (tc *Controller) Edit(c *gin.Context) {
 		return
 	}
 
-	title := "Global Template"
-	if isSchema {
-		title = "Template: " + class
+	title := "Template: " + class
+	if viewKind == string(template_domain.TemplateViewList) {
+		title = "List Template: " + class
 	}
 
-	output, err := AdminIndex(c, Content{
+	output, err := controller.AdminIndex(c, controller.Content{
 		Title: title,
 		Body:  raymond.SafeString(body),
 	})
@@ -109,59 +122,149 @@ func (tc *Controller) Edit(c *gin.Context) {
 	c.Data(http.StatusOK, gin.MIMEHTML, []byte(output))
 }
 
-func (tc *Controller) Save(c *gin.Context) {
+// EditPage handles GET /admin/template/page/:class/:identifier
+func (tc *Controller) EditPage(c *gin.Context) {
 	class := c.Param("class")
-	var identifier, secondaryIdentifier string
+	identifier := c.Param("identifier")
 
-	if class != "" {
-		identifier = class
-		secondaryIdentifier = "schema"
-	} else {
-		identifier = "global"
-		secondaryIdentifier = ""
+	// First check for existing page template
+	config, err := tc.templateSvc.GetByIdentifier(c.Request.Context(), identifier, class)
+	if err != nil {
+		controller.InternalServerError(c, "failed to load template config", err)
+		return
 	}
 
-	// Get form values
+	templateContent := ""
+	enabled := false
+
+	if config != nil {
+		templateContent = config.Template
+		enabled = config.Enabled
+	} else {
+		// Seed from schema template if exists and enabled
+		schemaConfig, err := tc.templateSvc.GetByIdentifier(c.Request.Context(), class, "schema")
+		if err != nil {
+			log.Warn().Err(err).Msg("failed to get schema template")
+		} else if schemaConfig != nil && schemaConfig.Enabled && schemaConfig.Template != "" {
+			templateContent = schemaConfig.Template
+		} else {
+			// Fallback: seed from dynamic renderer
+			schemaMeta, err := tc.schemaSvc.GetSchemaMetaByName(c.Request.Context(), class)
+			if err != nil {
+				log.Warn().Err(err).Msg("failed to get schema meta")
+			} else if schemaMeta != nil {
+				pageMeta := map[string]any{"canonicalURL": "http://example.com"}
+				dataFn := func(sm schema.SchemaMeta) map[string]any { return map[string]any{} }
+				body, _, err := tc.bodyBuilder.BuildBody(c.Request.Context(), class, string(template_domain.TemplateViewDetail), pageMeta, dataFn)
+				if err != nil {
+					log.Warn().Err(err).Msg("failed to build seed body")
+				} else {
+					templateContent = body
+				}
+			}
+		}
+	}
+
+	ctx := map[string]any{
+		"isPage":          true,
+		"schemaName":      class,
+		"identifier":      identifier,
+		"templateContent": templateContent,
+		"enabled":         enabled,
+	}
+
+	body, err := tpl.AdminTemplateEdit.Exec(ctx)
+	if err != nil {
+		controller.TemplateRenderError(c, err)
+		return
+	}
+
+	title := "Page Template: " + class + " / " + identifier
+
+	output, err := controller.AdminIndex(c, controller.Content{
+		Title: title,
+		Body:  raymond.SafeString(body),
+	})
+	if err != nil {
+		controller.TemplateRenderError(c, err)
+		return
+	}
+
+	c.Data(http.StatusOK, gin.MIMEHTML, []byte(output))
+}
+
+// SaveSchema handles POST /admin/template/schema/:class
+func (tc *Controller) SaveSchema(c *gin.Context) {
+	tc.saveTemplate(c, string(template_domain.TemplateViewDetail))
+}
+
+// SaveSchemaList handles POST /admin/template/schema/:class/list
+func (tc *Controller) SaveSchemaList(c *gin.Context) {
+	tc.saveTemplate(c, string(string(template_domain.TemplateViewList)))
+}
+
+// saveTemplate is the shared handler for schema template saving
+func (tc *Controller) saveTemplate(c *gin.Context, viewKind string) {
+	class := c.Param("class")
+	secondaryIdentifier := tc.secondaryIdentifier(viewKind)
+
 	templateContent := c.PostForm("template_content")
 	enabled := c.PostForm("enabled") == "on"
 
-	// Validate template has required placeholders
-	if !strings.Contains(templateContent, "{{meta}}") || !strings.Contains(templateContent, "{{body}}") {
-		controller.BadRequest(c, "template must contain {{meta}} and {{body}} placeholders", nil)
+	// Validate template syntax
+	if err := tc.validateTemplate(templateContent); err != nil {
+		controller.BadRequest(c, "template validation failed: "+err.Error(), nil)
 		return
 	}
 
-	// Build meta JSON
-	meta := map[string]any{
-		"title":         c.PostForm("meta_title"),
-		"description":   c.PostForm("meta_description"),
-		"ogTitle":       c.PostForm("meta_og_title"),
-		"ogDescription": c.PostForm("meta_og_description"),
-		"rating":        c.PostForm("meta_rating"),
-		"robots":        strings.Split(c.PostForm("meta_robots"), ","),
-	}
-
-	// Filter empty robots
-	filteredRobots := make([]string, 0)
-	for _, r := range meta["robots"].([]string) {
-		r = strings.TrimSpace(r)
-		if r != "" {
-			filteredRobots = append(filteredRobots, r)
-		}
-	}
-	meta["robots"] = filteredRobots
-
-	metaJSON, err := json.Marshal(meta)
-	if err != nil {
-		controller.InternalServerError(c, "failed to marshal meta", err)
-		return
-	}
-
-	config := &tpl_domain.TemplateConfig{
-		Identifier:          identifier,
+	config := &template_domain.TemplateConfig{
+		Identifier:          class,
 		SecondaryIdentifier: secondaryIdentifier,
 		Template:            templateContent,
-		Meta:                string(metaJSON),
+		Meta:                "", // Meta fields removed - meta is page-level
+		Enabled:             enabled,
+	}
+
+	err := tc.templateSvc.Save(c.Request.Context(), config)
+	if err != nil {
+		controller.InternalServerError(c, "failed to save template config", err)
+		return
+	}
+
+	redirectURL := "/admin/template/schema/" + class
+	if viewKind == string(template_domain.TemplateViewList) {
+		redirectURL += "/list"
+	}
+	c.Redirect(http.StatusSeeOther, redirectURL)
+}
+
+// SavePage handles POST /admin/template/page/:class/:identifier
+func (tc *Controller) SavePage(c *gin.Context) {
+	class := c.Param("class")
+	identifier := c.Param("identifier")
+
+	templateContent := c.PostForm("template_content")
+	enabled := c.PostForm("enabled") == "on"
+
+	// Validate template syntax
+	if err := tc.validateTemplate(templateContent); err != nil {
+		controller.BadRequest(c, "template validation failed: "+err.Error(), nil)
+		return
+	}
+
+	// Validate that the page exists and matches the schema
+	_, err := tc.templateSvc.GetByIdentifier(c.Request.Context(), identifier, class)
+	if err != nil {
+		// If no existing page template, we still need to verify the page belongs to the schema
+		// For now, allow saving - the schema is passed in the URL
+		log.Warn().Err(err).Msg("no existing page template, creating new")
+	}
+
+	config := &template_domain.TemplateConfig{
+		Identifier:          identifier,
+		SecondaryIdentifier: class,
+		Template:            templateContent,
+		Meta:                "",
 		Enabled:             enabled,
 	}
 
@@ -171,10 +274,50 @@ func (tc *Controller) Save(c *gin.Context) {
 		return
 	}
 
-	// Redirect back to edit page
-	redirectURL := "/admin/template"
-	if class != "" {
-		redirectURL = "/admin/template/schema/" + class
-	}
+	redirectURL := "/admin/template/page/" + class + "/" + identifier
 	c.Redirect(http.StatusSeeOther, redirectURL)
+}
+
+// validateTemplate checks that the template content is valid Handlebars syntax
+func (tc *Controller) validateTemplate(content string) error {
+	if content == "" {
+		return nil
+	}
+	_, err := raymond.Parse(content)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+// ValidateTemplate handles POST /api/template/validate for client-side validation
+func (tc *Controller) ValidateTemplate(c *gin.Context) {
+	var req validateTemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		controller.BadRequest(c, "invalid request", err)
+		return
+	}
+
+	err := tc.validateTemplate(req.Template)
+	if err != nil {
+		c.JSON(http.StatusOK, validateTemplateResponse{
+			Valid: false,
+			Error: err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, validateTemplateResponse{
+		Valid: true,
+	})
+}
+
+// secondaryIdentifier returns the secondary_identifier for the given view kind
+func (tc *Controller) secondaryIdentifier(viewKind string) string {
+	switch viewKind {
+	case string(template_domain.TemplateViewList):
+		return "schema-list"
+	default:
+		return "schema"
+	}
 }

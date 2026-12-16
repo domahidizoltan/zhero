@@ -92,6 +92,7 @@ func SetPublicRoutes(router *gin.Engine, svc Services) {
 
 	router.POST("/preview/:class", previewCtrl.InFlightPage)
 	router.GET("/preview/:class/:identifier", previewCtrl.LoadPage)
+	router.POST("/preview/template", previewCtrl.TemplatePreview)
 
 	router.Use(CustomRouteMiddleware(svc, dynamicPageCtrl))
 	router.GET("/:class", dynamicPageCtrl.List)
@@ -120,6 +121,8 @@ func registerPublicPageHelpers(svc Services) {
 func SetAdminRoutes(router *gin.Engine, svc Services) {
 	addCommonHandlers(router, true)
 
+	dynamicPageCtrl := dynamicpage_ctrl.NewController(svc.DynamicPageRenderer, svc.Schema, svc.Page, svc.Template)
+
 	router.GET("/", func(c *gin.Context) {
 		c.Redirect(http.StatusTemporaryRedirect, "/admin/page/list")
 	})
@@ -142,11 +145,17 @@ func SetAdminRoutes(router *gin.Engine, svc Services) {
 		admin.POST("/page/get-valid-slug", pageCtrl.GetValidSlug)
 		admin.GET("/page/reference:search", pageCtrl.SearchReference)
 
-		templateCtrl := template_ctrl.NewController(svc.Template, svc.Schema)
-		admin.GET("/template", templateCtrl.Edit)
-		admin.POST("/template", templateCtrl.Save)
-		admin.GET("/template/schema/:class", templateCtrl.Edit)
-		admin.POST("/template/schema/:class", templateCtrl.Save)
+		templateCtrl := template_ctrl.NewController(svc.Template, svc.Schema, &dynamicPageCtrl)
+		// Template validation API
+		admin.POST("/api/template/validate", templateCtrl.ValidateTemplate)
+		// Schema templates (detail and list)
+		admin.GET("/template/schema/:class", templateCtrl.EditSchema)
+		admin.POST("/template/schema/:class", templateCtrl.SaveSchema)
+		admin.GET("/template/schema/:class/list", templateCtrl.EditSchemaList)
+		admin.POST("/template/schema/:class/list", templateCtrl.SaveSchemaList)
+		// Page templates
+		admin.GET("/template/page/:class/:identifier", templateCtrl.EditPage)
+		admin.POST("/template/page/:class/:identifier", templateCtrl.SavePage)
 
 		fileCtrl := file_ctrl.NewController(svc.UploadsCfg)
 		admin.POST("/file", fileCtrl.Upload)

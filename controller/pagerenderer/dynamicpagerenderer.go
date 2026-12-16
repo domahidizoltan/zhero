@@ -82,7 +82,7 @@ func (DynamicPageRenderer) List(listable schema.SchemaMeta, data []map[string]an
 	b := strings.Builder{}
 
 	cssClass := strings.ToLower("list-item " + listable.Name)
-	b.WriteString("<div class=\"list\">")
+	b.WriteString("<div id=\"page-list-content\" class=\"list\">")
 	for _, d := range data {
 		link := fmt.Sprintf("/%s/%s", listable.Name, d[listable.Identifier])
 		secID := d[listable.SecondaryIdentifier]

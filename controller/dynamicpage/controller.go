@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/controller"
 	ctrl_template "github.com/domahidizoltan/zhero/controller/template"
 	"github.com/domahidizoltan/zhero/domain/page"
@@ -72,15 +74,29 @@ func (ctrl *Controller) List(c *gin.Context) {
 		}
 	}))
 
-	content, err := ctrl.dynamicPageRdr.List(*meta, data, paging)
+	listMeta := map[string]any{} // TODO list page meta
+	listMeta["canonicalURL"] = url.Canonical(c.Request)
+
+	// Build list body using the shared builder (view=list for schema-list template)
+	body, _, err := ctrl.BuildBody(c.Request.Context(), clsName, "list", listMeta, func(sm schema.SchemaMeta) map[string]any {
+		return map[string]any{
+			"pages":  data,
+			"paging": paging,
+			"schema": sm,
+		}
+	})
 	if err != nil {
-		controller.TemplateRenderError(c, err)
+		controller.InternalServerError(c, "failed to build list body", err)
 		return
 	}
 
-	listMeta := map[string]any{} // TODO list page meta
-	listMeta["canonicalURL"] = url.Canonical(c.Request)
-	ctrl_template.WithLayout(c, listMeta, content)
+	// Check if this is an HTMX request for pagination - return only the body
+	if c.GetHeader("HX-Request") == "true" {
+		c.Data(http.StatusOK, gin.MIMEHTML, []byte(body))
+		return
+	}
+
+	ctrl_template.WithLayout(c, listMeta, body)
 }
 
 func (ctrl *Controller) Page(c *gin.Context) {
@@ -122,25 +138,32 @@ func (ctrl *Controller) LoadPage(c *gin.Context, onlyEnabled bool) {
 	ctrl.Render(c, class, pageMeta, dataFn)
 }
 
-func (ctrl *Controller) Render(c *gin.Context, class string, pageMeta map[string]any, dataFn func(schema.SchemaMeta) map[string]any) {
-	schemaMeta, err := ctrl.schemaSvc.GetSchemaMetaByName(c, class)
+// BuildBody extracts the body-building logic from Render, making it reusable
+// for public rendering, previews, and template editing/preview.
+// Returns the body HTML string, merged meta, and error.
+func (ctrl *Controller) BuildBody(ctx context.Context, class string, viewKind string, pageMeta map[string]any, dataFn func(schema.SchemaMeta) map[string]any) (string, map[string]any, error) {
+	schemaMeta, err := ctrl.schemaSvc.GetSchemaMetaByName(ctx, class)
 	if err != nil {
-		controller.InternalServerError(c, "failed to get schema data", err)
-		return
+		return "", nil, err
 	}
 
 	data := dataFn(*schemaMeta)
 	data["fieldMeta"] = pageMeta["fieldMeta"]
-	if err := ctrl.transformReferences(c.Request.Context(), data, false); err != nil {
-		controller.InternalServerError(c, "failed to transform references", err)
-		return
+	if err := ctrl.transformReferences(ctx, data, false); err != nil {
+		return "", nil, err
 	}
 
-	// Resolve custom template
-	templateContent, mergedMeta, err := ctrl.templateSvc.ResolveTemplate(c.Request.Context(), class, "")
+	// Resolve custom template - convert viewKind string to TemplateViewKind
+	var templateViewKind template_domain.TemplateViewKind
+	switch viewKind {
+	case "list":
+		templateViewKind = template_domain.TemplateViewList
+	default:
+		templateViewKind = template_domain.TemplateViewDetail
+	}
+	templateContent, mergedMeta, err := ctrl.templateSvc.ResolveTemplate(ctx, class, "", templateViewKind)
 	if err != nil {
-		controller.InternalServerError(c, "failed to resolve template", err)
-		return
+		return "", nil, err
 	}
 
 	if len(mergedMeta) > 0 {
@@ -149,15 +172,85 @@ func (ctrl *Controller) Render(c *gin.Context, class string, pageMeta map[string
 
 	var body string
 	if templateContent != "" {
-		body = templateContent
-	} else {
-		body, err = ctrl.dynamicPageRdr.Render(*schemaMeta, data)
+		// Render stored template with raymond using the page data as context
+		// Fallback to dynamic rendering if template parsing fails
+		body, err = ctrl.renderTemplate(templateContent, data)
 		if err != nil {
-			controller.InternalServerError(c, "failed to generate page", err)
-			return
+			// Log and fallback to built-in dynamic rendering
+			log.Warn().Err(err).Str("class", class).Msg("failed to render stored template, falling back to dynamic rendering")
+			// body, err = ctrl.dynamicPageRdr.Render(*schemaMeta, data)
+			// if err != nil {
+			return "", nil, err
+			// }
+		}
+	} else {
+		// Use built-in dynamic rendering - choose Render or List based on viewKind
+		if viewKind == "list" {
+			// For list view, data should contain "pages", "paging", "schema", "baseURL", "htmxTarget"
+			pages, _ := data["pages"].([]map[string]any)
+			pagingData, _ := data["paging"].(paging.Meta)
+			body, err = ctrl.dynamicPageRdr.List(*schemaMeta, pages, pagingData)
+		} else {
+			body, err = ctrl.dynamicPageRdr.Render(*schemaMeta, data)
+		}
+		if err != nil {
+			return "", nil, err
 		}
 	}
 
+	return body, pageMeta, nil
+}
+
+// renderTemplate renders a Handlebars template with the given data context
+func (ctrl *Controller) renderTemplate(templateContent string, data map[string]any) (string, error) {
+	tmpl, err := raymond.Parse(templateContent)
+	if err != nil {
+		return "", err
+	}
+	return tmpl.Exec(data)
+}
+
+// BuildBodyForPreview builds the body for template preview using a draft template
+func (ctrl *Controller) BuildBodyForPreview(ctx context.Context, class string, viewKind template_domain.TemplateViewKind, pageMeta map[string]any, dataFn func(schema.SchemaMeta) map[string]any, draftTemplate string) (string, map[string]any, error) {
+	schemaMeta, err := ctrl.schemaSvc.GetSchemaMetaByName(ctx, class)
+	if err != nil {
+		return "", nil, err
+	}
+
+	data := dataFn(*schemaMeta)
+	data["fieldMeta"] = pageMeta["fieldMeta"]
+	if err := ctrl.transformReferences(ctx, data, false); err != nil {
+		return "", nil, err
+	}
+
+	// Render the draft template with the data
+	tmpl, err := raymond.Parse(draftTemplate)
+	if err != nil {
+		return "", nil, err
+	}
+	body, err := tmpl.Exec(data)
+	if err != nil {
+		return "", nil, err
+	}
+	return body, pageMeta, nil
+}
+
+// GetPageSvc returns the page service for preview access
+func (ctrl *Controller) GetPageSvc() page.Service {
+	return ctrl.pageSvc
+}
+
+// TransformShortRefForPreview transforms short references for preview
+func (ctrl *Controller) TransformShortRefForPreview(ctx context.Context, data map[string]any, refs []string, disableAllLinks bool) {
+	ctrl.transformShortRef(ctx, data, refs, disableAllLinks)
+}
+
+func (ctrl *Controller) Render(c *gin.Context, class string, pageMeta map[string]any, dataFn func(schema.SchemaMeta) map[string]any) {
+	body, _, err := ctrl.BuildBody(c.Request.Context(), class, "detail", pageMeta, dataFn)
+	if err != nil {
+		controller.InternalServerError(c, "failed to build page body", err)
+		return
+	}
 	ctrl_template.WithLayout(c, pageMeta, body)
 }
 

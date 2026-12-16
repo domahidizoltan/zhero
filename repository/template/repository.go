@@ -20,7 +20,7 @@ const (
 		INSERT INTO template (identifier, secondary_identifier, template, meta, enabled)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(identifier, secondary_identifier) DO UPDATE SET
-			template_content = excluded.template_content,
+			template = excluded.template,
 			meta = excluded.meta,
 			enabled = excluded.enabled
 	`

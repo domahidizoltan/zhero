@@ -9,10 +9,17 @@
       <h1 class="text-2xl font-bold">{{class}}</h1>
       <a
         href="/admin/template/schema/{{class}}"
-        class="btn btn-ghost btn-sm"
-        title="Edit template"
+        class="btn btn-ghost btn-lg"
+        title="Edit detail template"
       >
-        <i class="fa-solid fa-pen-to-square"></i>
+        <i class="fa-solid fa-file-code"></i>
+      </a>
+      <a
+        href="/admin/template/schema/{{class}}/list"
+        class="btn btn-ghost btn-sm"
+        title="Edit list template"
+      >
+        <i class="fa-solid fa-list-check"></i>
       </a>
     </div>
     <form hx-get="/admin/page/list/{{class}}" hx-target="#page-list-content">

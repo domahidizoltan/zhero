@@ -11,7 +11,6 @@ import (
 	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/config"
 	"github.com/domahidizoltan/zhero/controller"
-	"github.com/domahidizoltan/zhero/controller/template"
 	"github.com/domahidizoltan/zhero/domain/page"
 	"github.com/domahidizoltan/zhero/domain/route"
 	"github.com/domahidizoltan/zhero/domain/schema"
@@ -74,7 +73,7 @@ func (pc *Controller) Main(c *gin.Context) {
 		return
 	}
 
-	output, err := template.AdminIndex(c, template.Content{
+	output, err := controller.AdminIndex(c, controller.Content{
 		Title: "Zhero",
 		Body:  raymond.SafeString(body),
 	})
@@ -276,7 +275,7 @@ func (pc *Controller) edit(c *gin.Context, hasFormSubmitted bool) (string, bool)
 		return "", true
 	}
 
-	output, err := template.AdminIndex(c, template.Content{
+	output, err := controller.AdminIndex(c, controller.Content{
 		Title:    "Zhero",
 		Body:     raymond.SafeString(body),
 		ErrorMsg: errorMsg,

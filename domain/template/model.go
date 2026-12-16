@@ -3,6 +3,14 @@ package template
 
 import "context"
 
+// TemplateViewKind specifies which template view to resolve
+type TemplateViewKind string
+
+const (
+	TemplateViewDetail TemplateViewKind = "detail"
+	TemplateViewList   TemplateViewKind = "list"
+)
+
 type (
 	TemplateConfig struct {
 		Identifier          string
@@ -19,6 +27,6 @@ type (
 	}
 
 	TemplateResolver interface {
-		ResolveTemplate(ctx context.Context, schemaName, identifier string) (content string, meta map[string]any, err error)
+		ResolveTemplate(ctx context.Context, schemaName, identifier string, viewKind TemplateViewKind) (content string, meta map[string]any, err error)
 	}
 )

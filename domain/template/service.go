@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 
+	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/domain/page"
 	"github.com/rs/zerolog/log"
 )
@@ -29,40 +29,48 @@ func (s Service) Save(ctx context.Context, config *TemplateConfig) error {
 	return s.repo.Save(ctx, config)
 }
 
-func (s Service) ResolveTemplate(ctx context.Context, schemaName, identifier string) (string, map[string]any, error) {
-	// Determine which template to use (priority: schema > global > built-in)
-	var templateContent string
-	var mergedMeta *page.PageMeta
-	var err error
+// ResolveTemplate resolves the template for a given schema, identifier, and view kind.
+// Resolution order: page template → schema template (detail or list) → built-in (empty string).
+func (s Service) ResolveTemplate(ctx context.Context, schemaName, identifier string, viewKind TemplateViewKind) (string, map[string]any, error) {
+	// 1. Try page template (if identifier provided)
+	if identifier != "" {
+		content, meta, err := s.getTemplateByKey(ctx, identifier, schemaName)
+		if err != nil {
+			return "", nil, err
+		}
+		if content != "" {
+			return content, meta, nil
+		}
+	}
 
-	// use global template if enabled
-	templateContent, mergedMeta, err = s.getMetaAndTemplate(ctx, "global", "")
+	// 2. Try schema template
+	schemaKey := s.schemaSecondaryIdentifier(viewKind)
+	content, meta, err := s.getTemplateByKey(ctx, schemaName, schemaKey)
 	if err != nil {
 		return "", nil, err
 	}
-
-	// use schema template if enabled
-
-	templateContent, mergedMeta, err = s.getMetaAndTemplate(ctx, schemaName, "schema")
-	if err != nil {
-		return "", nil, err
+	if content != "" {
+		return content, meta, nil
 	}
 
-	// If no custom template, return empty to signal fallback to built-in
-	if templateContent == "" {
-		return "", mergedMeta.ToMap(), nil
-	}
-
-	// Validate template has required placeholders
-	if !strings.Contains(templateContent, "{{meta}}") || !strings.Contains(templateContent, "{{body}}") {
-		return "", nil, fmt.Errorf("template must contain {{meta}} and {{body}} placeholders")
-	}
-
-	return templateContent, mergedMeta.ToMap(), nil
+	// 3. No custom template - return empty to signal fallback to built-in
+	return "", nil, nil
 }
 
-func (s Service) getMetaAndTemplate(ctx context.Context, identifier, secondaryIdentifier string) (string, *page.PageMeta, error) {
-	// Fetch template config
+// schemaSecondaryIdentifier returns the secondary_identifier for the given view kind
+func (s Service) schemaSecondaryIdentifier(viewKind TemplateViewKind) string {
+	switch viewKind {
+	case TemplateViewList:
+		return "schema-list"
+	default:
+		return "schema"
+	}
+}
+
+// getTemplateByKey fetches and validates a template by identifier and secondary_identifier.
+// Returns ("", nil, nil) if no template exists or is disabled.
+// Returns error if template content is invalid (fails raymond parse).
+func (s Service) getTemplateByKey(ctx context.Context, identifier, secondaryIdentifier string) (string, map[string]any, error) {
 	conf, err := s.repo.GetByIdentifier(ctx, identifier, secondaryIdentifier)
 	if err != nil {
 		log.Error().Err(err).
@@ -72,29 +80,45 @@ func (s Service) getMetaAndTemplate(ctx context.Context, identifier, secondaryId
 		return "", nil, err
 	}
 
-	// Merge template meta if enabled
 	if conf == nil || !conf.Enabled {
 		return "", nil, nil
 	}
 
-	if conf.Meta == "" {
-		return "", nil, nil
-	}
-
-	var templateContent string
-	var mergedMeta page.PageMeta
-
-	var gm page.PageMeta
-	if err := json.Unmarshal([]byte(conf.Meta), &gm); err != nil {
+	// Validate template is parseable by raymond
+	if err := s.validateTemplate(conf.Template); err != nil {
 		log.Error().Err(err).
 			Str("identifier", identifier).
 			Str("secondaryIdentifier", secondaryIdentifier).
-			Msg("failed to unmarshal template meta")
-	} else {
-		mergedMeta = page.MergeMeta(page.PageMeta{}, gm, page.PageMeta{})
+			Msg("stored template validation failed")
+		return "", nil, err
 	}
 
-	templateContent = conf.Template
+	// Parse meta if present
+	var meta map[string]any
+	if conf.Meta != "" {
+		var pageMeta page.PageMeta
+		if err := json.Unmarshal([]byte(conf.Meta), &pageMeta); err != nil {
+			log.Error().Err(err).
+				Str("identifier", identifier).
+				Str("secondaryIdentifier", secondaryIdentifier).
+				Msg("failed to unmarshal template meta")
+		} else {
+			meta = pageMeta.ToMap()
+		}
+	}
 
-	return templateContent, &mergedMeta, nil
+	return conf.Template, meta, nil
+}
+
+// validateTemplate checks that the template content is valid Handlebars syntax
+func (s Service) validateTemplate(content string) error {
+	if content == "" {
+		return nil
+	}
+	// Try to compile with raymond - this validates syntax
+	_, err := raymond.Parse(content)
+	if err != nil {
+		return fmt.Errorf("template validation failed: %w", err)
+	}
+	return nil
 }

@@ -10,16 +10,25 @@
         <h1 class="text-3xl font-bold">Edit {{class}} page</h1>
         <input type="hidden" name="identifier" value="{{identifier}}" />
       </div>
-      <div class="form-control">
-        <label class="label cursor-pointer gap-2">
-          <span class="label-text">Enabled</span>
-          <input
-            type="checkbox"
-            name="is-enabled"
-            class="toggle toggle-success"
-            {{#if page.isEnabled}}checked{{/if}}
-          />
-        </label>
+      <div class="flex items-center gap-4">
+        <a
+          href="/admin/template/page/{{class}}/{{identifier}}"
+          class="btn btn-ghost btn-lg"
+          title="Edit page template"
+        >
+          <i class="fa-solid fa-file-code"></i>
+        </a>
+        <div class="form-control">
+          <label class="label cursor-pointer gap-2">
+            <span class="label-text">Enabled</span>
+            <input
+              type="checkbox"
+              name="is-enabled"
+              class="toggle toggle-success"
+              {{#if page.isEnabled}}checked{{/if}}
+            />
+          </label>
+        </div>
       </div>
     </div>
 

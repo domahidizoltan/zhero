@@ -10,7 +10,6 @@ import (
 
 	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/controller"
-	"github.com/domahidizoltan/zhero/controller/template"
 	"github.com/domahidizoltan/zhero/domain/schema"
 	"github.com/domahidizoltan/zhero/pkg/collection"
 	tpl "github.com/domahidizoltan/zhero/template"
@@ -116,7 +115,7 @@ func (sc *Controller) edit(c *gin.Context, clsName string, hasFormSubmitted bool
 	}
 
 	operation := "Create"
-	output, err := template.AdminIndex(c, template.Content{
+	output, err := controller.AdminIndex(c, controller.Content{
 		Title:    operation + " schema: " + clsName,
 		Body:     raymond.SafeString(body),
 		ErrorMsg: errorMsg,

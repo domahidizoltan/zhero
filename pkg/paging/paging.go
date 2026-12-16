@@ -153,7 +153,9 @@ func (po PageOpts) ToMeta(total int, defaultPageSize uint) Meta {
 		meta.PageSize = defaultPageSize
 	}
 
-	meta.TotalPages = uint(meta.TotalItems / meta.PageSize)
+	if meta.PageSize > 0 {
+		meta.TotalPages = (meta.TotalItems + meta.PageSize - 1) / meta.PageSize
+	}
 
 	return meta
 }
