@@ -52,9 +52,9 @@ func (ctrl *Controller) InFlightPage(c *gin.Context) {
 // TemplatePreview handles POST /preview/template for previewing draft templates
 func (ctrl *Controller) TemplatePreview(c *gin.Context) {
 	var req struct {
-		TemplateContent string `json:"template_content" form:"template_content"`
-		SchemaName      string `json:"schema_name" form:"schema_name"`
-		ViewKind        string `json:"view_kind" form:"view_kind"`
+		TemplateContent string `json:"templateContent" form:"templateContent"`
+		SchemaName      string `json:"schemaName" form:"schemaName"`
+		ViewKind        string `json:"viewKind" form:"viewKind"`
 		Identifier      string `json:"identifier" form:"identifier"`
 	}
 
@@ -64,7 +64,7 @@ func (ctrl *Controller) TemplatePreview(c *gin.Context) {
 	}
 
 	if req.TemplateContent == "" || req.SchemaName == "" {
-		controller.BadRequest(c, "template_content and schema_name are required", nil)
+		controller.BadRequest(c, "templateContent and schemaName are required", nil)
 		return
 	}
 

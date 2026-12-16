@@ -13,15 +13,15 @@ const (
 
 type (
 	TemplateConfig struct {
-		Identifier          string
-		SecondaryIdentifier string
-		Template            string
-		Meta                string
-		Enabled             bool
+		SchemaName string
+		Identifier string
+		Template   string
+		Meta       string
+		Enabled    bool
 	}
 
 	TemplateRepo interface {
-		GetByIdentifier(ctx context.Context, identifier, secondaryIdentifier string) (*TemplateConfig, error)
+		GetByIdentifier(ctx context.Context, schemaName, identifier string) (*TemplateConfig, error)
 		Save(ctx context.Context, config *TemplateConfig) error
 		List(ctx context.Context) ([]*TemplateConfig, error)
 	}

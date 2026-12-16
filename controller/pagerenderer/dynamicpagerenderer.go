@@ -120,7 +120,6 @@ func (DynamicPageRenderer) List(listable schema.SchemaMeta, data []map[string]an
 				image = fmt.Sprintf("<img src=\"%s\" alt=\"%s\" />", src, alt)
 				continue
 			}
-
 			if strVal, ok := v.(string); ok {
 				linkText := filepath.Base(strVal)
 				if altVal, found := listableProperties[k+"_alt"]; found {
@@ -136,13 +135,15 @@ func (DynamicPageRenderer) List(listable schema.SchemaMeta, data []map[string]an
 			fmt.Fprintf(&details, "<br/><span>%s</span>", v)
 		}
 
-		fmt.Fprintf(&b, `<div class="%[1]s">
+		fmt.Fprintf(&b, `
+  <div class="%[1]s">
     <div class="img skeleton" onclick="window.location.href='%[2]s'">%[4]s</div>
     <div class="content">
-			<b><a href="%[2]s">%[3]s</a></b>
-			%[5]v
-		</div>
-</div>`, cssClass, link, secID, image, details.String())
+      <b><a href="%[2]s">%[3]s</a></b>
+      %[5]v
+    </div>
+  </div>
+`, cssClass, link, secID, image, details.String())
 	}
 	b.WriteString("</div>")
 

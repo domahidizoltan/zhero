@@ -2,7 +2,10 @@
 package template
 
 import (
+	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/controller"
@@ -59,22 +62,52 @@ func (tc *Controller) editTemplate(c *gin.Context, viewKind string) {
 
 	templateContent := ""
 	enabled := false
+	identifier := ""
+
+	schemaMeta, err := tc.schemaSvc.GetSchemaMetaByName(c.Request.Context(), class)
+	if err != nil {
+		controller.InternalServerError(c, "failed to get schema meta", err)
+		return
+	}
+
+	propertyNames := []string{}
+	for _, prop := range schemaMeta.Properties {
+		if prop.Listable {
+			propertyNames = append(propertyNames, prop.Name)
+		}
+	}
+
+	pageTypeField := ""
+	if viewKind == string(template_domain.TemplateViewList) {
+		pageTypeField = "isSchemaList"
+	}
 
 	if config != nil {
 		templateContent = config.Template
 		enabled = config.Enabled
+		identifier = config.Identifier
 	} else {
 		// Seed from dynamic renderer output
-		schemaMeta, err := tc.schemaSvc.GetSchemaMetaByName(c.Request.Context(), class)
-		if err != nil {
-			controller.InternalServerError(c, "failed to get schema meta", err)
-			return
-		}
 		if schemaMeta != nil {
 			// Build body using dynamic renderer (no template, so uses built-in)
 			dataFn := func(sm schema.SchemaMeta) map[string]any {
 				if viewKind == string(template_domain.TemplateViewList) {
-					return map[string]any{"schema": sm}
+					pages := []map[string]any{}
+					for _, prop := range sm.Properties {
+						if prop.Listable {
+							page := map[string]any{}
+							page["identifier"] = "{{identifier}}"
+							page[sm.SecondaryIdentifier] = fmt.Sprintf("{{%s}}", sm.SecondaryIdentifier)
+							page[prop.Name] = fmt.Sprintf("{{%s}}", prop.Name)
+							page["listableProperties"] = map[string]any{
+								prop.Name: "{{" + prop.Name + "}}", prop.Name + "_alt": "{{" + prop.Name + "}}",
+								"thumbnail": "{{thumbnail}}", "thumbnail_alt": "{{thumbnail}}",
+							}
+							pages = append(pages, page)
+							break
+						}
+					}
+					return map[string]any{"schema": sm, "pages": pages}
 				}
 				return map[string]any{}
 			}
@@ -83,19 +116,25 @@ func (tc *Controller) editTemplate(c *gin.Context, viewKind string) {
 				"canonicalURL": "http://example.com",
 			}
 			body, _, err := tc.bodyBuilder.BuildBody(c.Request.Context(), class, viewKind, pageMeta, dataFn)
+
 			if err != nil {
 				log.Warn().Err(err).Msg("failed to build seed body")
 			} else {
-				templateContent = body
+				lines := strings.Split(body, "\n")
+				lines = slices.Insert(lines, 1, "{{#each .}}")
+				lines = slices.Insert(lines, len(lines)-1, "{{/each}}")
+				templateContent = strings.Join(lines, "\n")
 			}
 		}
 	}
 
 	ctx := map[string]any{
-		"isSchema":        true,
+		pageTypeField:     true,
 		"schemaName":      class,
+		"identifier":      identifier,
 		"viewKind":        string(viewKind),
 		"templateContent": templateContent,
+		"propertyNames":   "{{identifier}} {{" + strings.Join(propertyNames, "}} {{") + "}}",
 		"enabled":         enabled,
 	}
 
@@ -208,7 +247,7 @@ func (tc *Controller) saveTemplate(c *gin.Context, viewKind string) {
 	class := c.Param("class")
 	secondaryIdentifier := tc.secondaryIdentifier(viewKind)
 
-	templateContent := c.PostForm("template_content")
+	templateContent := c.PostForm("templateContent")
 	enabled := c.PostForm("enabled") == "on"
 
 	// Validate template syntax
@@ -218,15 +257,14 @@ func (tc *Controller) saveTemplate(c *gin.Context, viewKind string) {
 	}
 
 	config := &template_domain.TemplateConfig{
-		Identifier:          class,
-		SecondaryIdentifier: secondaryIdentifier,
-		Template:            templateContent,
-		Meta:                "", // Meta fields removed - meta is page-level
-		Enabled:             enabled,
+		SchemaName: class,
+		Identifier: secondaryIdentifier,
+		Template:   templateContent,
+		Meta:       "", // Meta fields removed - meta is page-level
+		Enabled:    enabled,
 	}
 
-	err := tc.templateSvc.Save(c.Request.Context(), config)
-	if err != nil {
+	if err := tc.templateSvc.Save(c.Request.Context(), config); err != nil {
 		controller.InternalServerError(c, "failed to save template config", err)
 		return
 	}
@@ -261,11 +299,11 @@ func (tc *Controller) SavePage(c *gin.Context) {
 	}
 
 	config := &template_domain.TemplateConfig{
-		Identifier:          identifier,
-		SecondaryIdentifier: class,
-		Template:            templateContent,
-		Meta:                "",
-		Enabled:             enabled,
+		SchemaName: identifier,
+		Identifier: class,
+		Template:   templateContent,
+		Meta:       "",
+		Enabled:    enabled,
 	}
 
 	err = tc.templateSvc.Save(c.Request.Context(), config)
@@ -316,8 +354,8 @@ func (tc *Controller) ValidateTemplate(c *gin.Context) {
 func (tc *Controller) secondaryIdentifier(viewKind string) string {
 	switch viewKind {
 	case string(template_domain.TemplateViewList):
-		return "schema-list"
+		return "list"
 	default:
-		return "schema"
+		return "page"
 	}
 }

@@ -11,22 +11,22 @@ import (
 
 const (
 	getTemplateByIdentifier = `
-		SELECT identifier, secondary_identifier, template, meta, enabled
+		SELECT schema_name, identifier, template, meta, enabled
 		FROM template
-		WHERE identifier = ? AND secondary_identifier = ?
+		WHERE schema_name = ? AND identifier = ?
 	`
 
 	saveTemplate = `
-		INSERT INTO template (identifier, secondary_identifier, template, meta, enabled)
+		INSERT INTO template (schema_name, identifier, template, meta, enabled)
 		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(identifier, secondary_identifier) DO UPDATE SET
+		ON CONFLICT(schema_name, identifier) DO UPDATE SET
 			template = excluded.template,
 			meta = excluded.meta,
 			enabled = excluded.enabled
 	`
 
 	listTemplates = `
-		SELECT identifier, secondary_identifier, template, meta, enabled
+		SELECT schema_name, identifier, template, meta, enabled
 		FROM template
 	`
 )
@@ -39,13 +39,13 @@ func NewRepo(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) GetByIdentifier(ctx context.Context, identifier, secondaryIdentifier string) (*domain.TemplateConfig, error) {
-	row := r.db.QueryRowContext(ctx, getTemplateByIdentifier, identifier, secondaryIdentifier)
+func (r *Repository) GetByIdentifier(ctx context.Context, schemaName, identifier string) (*domain.TemplateConfig, error) {
+	row := r.db.QueryRowContext(ctx, getTemplateByIdentifier, schemaName, identifier)
 
 	var config domain.TemplateConfig
 	err := row.Scan(
+		&config.SchemaName,
 		&config.Identifier,
-		&config.SecondaryIdentifier,
 		&config.Template,
 		&config.Meta,
 		&config.Enabled,
@@ -56,6 +56,7 @@ func (r *Repository) GetByIdentifier(ctx context.Context, identifier, secondaryI
 	if err != nil {
 		return nil, err
 	}
+
 	return &config, nil
 }
 
@@ -66,8 +67,8 @@ func (r *Repository) Save(ctx context.Context, config *domain.TemplateConfig) er
 	}
 
 	_, err := tx.ExecContext(ctx, saveTemplate,
+		config.SchemaName,
 		config.Identifier,
-		config.SecondaryIdentifier,
 		config.Template,
 		config.Meta,
 		config.Enabled,
@@ -86,8 +87,8 @@ func (r *Repository) List(ctx context.Context) ([]*domain.TemplateConfig, error)
 	for rows.Next() {
 		var config domain.TemplateConfig
 		if err := rows.Scan(
+			&config.SchemaName,
 			&config.Identifier,
-			&config.SecondaryIdentifier,
 			&config.Template,
 			&config.Meta,
 			&config.Enabled,

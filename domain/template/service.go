@@ -8,6 +8,7 @@ import (
 
 	"github.com/aymerick/raymond"
 	"github.com/domahidizoltan/zhero/domain/page"
+	"github.com/domahidizoltan/zhero/pkg/database"
 	"github.com/rs/zerolog/log"
 )
 
@@ -26,7 +27,9 @@ func (s Service) GetByIdentifier(ctx context.Context, identifier, secondaryIdent
 
 // Save persists a template config
 func (s Service) Save(ctx context.Context, config *TemplateConfig) error {
-	return s.repo.Save(ctx, config)
+	return database.InTx(ctx, func(ctx context.Context) error {
+		return s.repo.Save(ctx, config)
+	})
 }
 
 // ResolveTemplate resolves the template for a given schema, identifier, and view kind.
@@ -61,21 +64,21 @@ func (s Service) ResolveTemplate(ctx context.Context, schemaName, identifier str
 func (s Service) schemaSecondaryIdentifier(viewKind TemplateViewKind) string {
 	switch viewKind {
 	case TemplateViewList:
-		return "schema-list"
+		return "list"
 	default:
-		return "schema"
+		return "page"
 	}
 }
 
 // getTemplateByKey fetches and validates a template by identifier and secondary_identifier.
 // Returns ("", nil, nil) if no template exists or is disabled.
 // Returns error if template content is invalid (fails raymond parse).
-func (s Service) getTemplateByKey(ctx context.Context, identifier, secondaryIdentifier string) (string, map[string]any, error) {
-	conf, err := s.repo.GetByIdentifier(ctx, identifier, secondaryIdentifier)
+func (s Service) getTemplateByKey(ctx context.Context, schemaName, identifier string) (string, map[string]any, error) {
+	conf, err := s.repo.GetByIdentifier(ctx, schemaName, identifier)
 	if err != nil {
 		log.Error().Err(err).
+			Str("schemaName", schemaName).
 			Str("identifier", identifier).
-			Str("secondaryIdentifier", secondaryIdentifier).
 			Msg("failed to get template config")
 		return "", nil, err
 	}
@@ -87,8 +90,8 @@ func (s Service) getTemplateByKey(ctx context.Context, identifier, secondaryIden
 	// Validate template is parseable by raymond
 	if err := s.validateTemplate(conf.Template); err != nil {
 		log.Error().Err(err).
+			Str("schemaName", schemaName).
 			Str("identifier", identifier).
-			Str("secondaryIdentifier", secondaryIdentifier).
 			Msg("stored template validation failed")
 		return "", nil, err
 	}
@@ -99,8 +102,8 @@ func (s Service) getTemplateByKey(ctx context.Context, identifier, secondaryIden
 		var pageMeta page.PageMeta
 		if err := json.Unmarshal([]byte(conf.Meta), &pageMeta); err != nil {
 			log.Error().Err(err).
+				Str("schemaName", schemaName).
 				Str("identifier", identifier).
-				Str("secondaryIdentifier", secondaryIdentifier).
 				Msg("failed to unmarshal template meta")
 		} else {
 			meta = pageMeta.ToMap()

@@ -39,10 +39,10 @@ CREATE TABLE IF NOT EXISTS route (
 CREATE INDEX IF NOT EXISTS idx_route_page_version ON route(page, version);
 
 CREATE TABLE IF NOT EXISTS template (
+    schema_name TEXT NOT NULL,
     identifier TEXT NOT NULL,
-    secondary_identifier TEXT NOT NULL,
     template TEXT,
     meta TEXT,
     enabled INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (identifier, secondary_identifier)
+    PRIMARY KEY (schema_name, identifier)
 );

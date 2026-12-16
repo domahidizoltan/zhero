@@ -119,10 +119,10 @@ func TestEditSchema_StoredTemplateTakesPrecedence(t *testing.T) {
 	// Stored template exists - should call GetByIdentifier returning it
 	templateRepo.EXPECT().GetByIdentifier(gomock.Any(), "Article", "schema").
 		Return(&template_domain.TemplateConfig{
-			Identifier:          "Article",
-			SecondaryIdentifier: "schema",
-			Template:            storedTemplate,
-			Enabled:             true,
+			SchemaName: "Article",
+			Identifier: "schema",
+			Template:   storedTemplate,
+			Enabled:    true,
 		}, nil)
 
 	// Should NOT call schemaMetaRepo or bodyBuilder when stored template exists
@@ -149,10 +149,10 @@ func TestEditSchema_DisabledStoredTemplateShowsStoredContent(t *testing.T) {
 	// Disabled stored template
 	templateRepo.EXPECT().GetByIdentifier(gomock.Any(), "Article", "schema").
 		Return(&template_domain.TemplateConfig{
-			Identifier:          "Article",
-			SecondaryIdentifier: "schema",
-			Template:            "<h1>DISABLED: {{headline}}</h1>",
-			Enabled:             false,
+			SchemaName: "Article",
+			Identifier: "schema",
+			Template:   "<h1>DISABLED: {{headline}}</h1>",
+			Enabled:    false,
 		}, nil)
 
 	// Should NOT call schemaMetaRepo or bodyBuilder when stored template exists
@@ -299,10 +299,10 @@ func TestEditPage_SeedFromSchemaTemplate(t *testing.T) {
 	// Schema template exists and enabled
 	templateRepo.EXPECT().GetByIdentifier(gomock.Any(), "Article", "schema").
 		Return(&template_domain.TemplateConfig{
-			Identifier:          "Article",
-			SecondaryIdentifier: "schema",
-			Template:            "<h1>SCHEMA: {{headline}}</h1>",
-			Enabled:             true,
+			SchemaName: "Article",
+			Identifier: "schema",
+			Template:   "<h1>SCHEMA: {{headline}}</h1>",
+			Enabled:    true,
 		}, nil)
 	// No page template
 	templateRepo.EXPECT().GetByIdentifier(gomock.Any(), "page-123", "Article").
@@ -358,10 +358,10 @@ func TestEditPage_StoredPageTemplateTakesPrecedence(t *testing.T) {
 	// Page template exists - takes precedence, so schema template is NOT called
 	templateRepo.EXPECT().GetByIdentifier(gomock.Any(), "page-123", "Article").
 		Return(&template_domain.TemplateConfig{
-			Identifier:          "page-123",
-			SecondaryIdentifier: "Article",
-			Template:            "<h1>PAGE: {{headline}}</h1>",
-			Enabled:             true,
+			SchemaName: "page-123",
+			Identifier: "Article",
+			Template:   "<h1>PAGE: {{headline}}</h1>",
+			Enabled:    true,
 		}, nil)
 
 	// Should NOT call schemaMetaRepo or bodyBuilder when page template exists
